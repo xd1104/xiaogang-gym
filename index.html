@@ -469,7 +469,7 @@ const PHASES=[{n:'打底'},{n:'打底'},{n:'加量'},{n:'加量'},{n:'放鬆',de
 function phaseOf(p){
   const n=Math.max(0,p.history.length-(p.cycleStart||0)), wk=Math.min(4,Math.floor(n/p.days));
   const lv=(p.exp==='new'&&(p.cycleNo||1)===1)?0:1;
-  const cap=PHASES[wk].deload?2:(lv===0?[2,2,3,3]:[3,3,4,4])[wk];
+  const cap=PHASES[wk].deload?2:[3,3,4,4][wk];
   return {wk,cycle:p.cycleNo||1,cap,deload:!!PHASES[wk].deload,name:PHASES[wk].n,left:p.days-(n%p.days)};
 }
 /* 每個動作練到的部位（主要 1、次要 .5）；每週組數目標依目標設定（統合分析：每部位每週 10 組以上增肌效果較好） */
@@ -508,20 +508,19 @@ function effMins(p){ // 最近 3 次實際待多久：常超時就少排、常�
 /* 開始前的調整：痠、昨天練過、這週練夠了、上次很累、連兩次輕鬆、很久沒練 */
 function tuneToday(p,d,sore,tired){
   const ph=phaseOf(p), feels=p.history.slice(-2).map(h=>h.feel), gap=daysSince(p);
-  const long=gap!=null&&gap>=8, hard=feels[1]==='hard', easy=!ph.deload&&!long&&feels.length===2&&feels.every(f=>f==='easy');
-  const recent=recentMus(p,40), vol=doneVolume(p,7);
+  const long=gap!=null&&gap>=8, hard=feels[feels.length-1]==='hard', easy=!ph.deload&&!long&&feels[feels.length-1]==='easy';
+  const recent=recentMus(p,40);
   d.items.forEach(it=>{
     const m=MUS[it.ex]; if(!m||EX[it.ex].kind!=='m') return;
     const main=Object.keys(m).filter(k=>m[k]>=1);
     let dl=0, why='';
     if(main.some(k=>sore.includes(k))){dl--;why='還痠：少一組';it.hold=true;}
-    else if(main.some(k=>recent.has(k))){dl--;why='剛練過：少一組';it.hold=true;}
-    else if(main.length&&main.every(k=>vol[k]>=tgtOf(p,k)*1.5)){dl--;why='這週練夠了：少一組';}
-    if(tired||(hard&&it.sets+dl>2)) dl--; else if(easy&&!it.hold&&!hard) dl++;
-    it.sets=Math.max(1,Math.min(4,it.sets+dl)); if(why) it.why=why;
+    else if(main.some(k=>recent.has(k))&&it.sets>2){dl--;why='剛練過：少一組';it.hold=true;}
+    if(tired||(hard&&it.sets+dl>2)) dl--; else if(easy&&!it.hold){dl++;it.up=true;}
+    it.sets=Math.max(sore.length||tired?1:2,Math.min(4,it.sets+dl)); if(why) it.why=why;
   });
   const light=tired?'今天很累':ph.deload?'放鬆週':long?`隔 ${Math.floor(gap)} 天沒練`:'';
-  return {light, note:hard?'上次很累：少練一點':easy?'連兩次輕鬆：每台多一組':''};
+  return {light, note:hard?'上次很累：少練一點':easy?'上次輕鬆：多一組、加一格':''};
 }
 const FEEL={easy:'輕鬆',ok:'剛好',hard:'很累'};
 const SORE=[['胸',['胸']],['背',['背']],['肩',['肩']],['腿',['腿前','腿後']],['臀',['臀']],['手臂',['手臂']],['核心',['核心']]];
@@ -649,6 +648,9 @@ function fillSug(p,c,i){
   const it=c.items[i], id=curId(c,i); if(!id) return; const sg=suggest(p,id,it.reps,it.hold);
   if(c.light&&EX[id].kind==='m'&&sg.w){ // 放鬆週／很累／很久沒練：輕一格
     sg.w=String(stepLb(id,+sg.w,id==='assist'?1:-1)); sg.note=(typeof c.light==='string'?c.light:(c.deload?'放鬆週':'今天很累'))+'：輕一格';
+  }
+  else if(it.up&&EX[id].kind==='m'&&!EX[id].custom&&sg.w&&!sg.first&&!/加一格|減一格/.test(sg.note)){ // 上次輕鬆：重一格
+    sg.w=String(stepLb(id,+sg.w,id==='assist'?-1:1)); sg.note='上次輕鬆：加一格';
   }
   if(it.why) sg.note=[it.why,sg.note].filter(Boolean).join('・');
   c.sug=c.sug||{}; c.sug[i]=sg;
@@ -1258,7 +1260,7 @@ render();
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') Sync.run(); });
 window.addEventListener('online',()=>Sync.run());
 /* 自動更新：主畫面 App 會留舊版快取；開啟／切回來時偷看線上版本，有新版就重新載入 */
-const APP_VER='2026-11-25c';
+const APP_VER='2026-11-30a';
 function checkUpdate(){
   fetch('./?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{
     const m=t.match(/const APP_VER='([^']+)'/);
