@@ -217,6 +217,7 @@ h2.sec{font-size:15px;color:var(--muted);font-weight:700;margin:20px 0 10px;lett
 .last{font-size:13px;color:var(--ok);font-weight:500}
 .sets{display:flex;flex-direction:column;gap:6px}
 .set{display:grid;grid-template-columns:34px 1fr 1fr 52px;gap:6px;align-items:center}
+.wb{display:flex;flex-direction:column;gap:2px}.wb small{text-align:center;color:var(--muted);font-size:11px;min-height:13px}
 .set .n{font-family:var(--display);font-size:18px;color:var(--muted);text-align:center}
 .set.hd small{text-align:center;color:var(--muted);font-size:12px}
 .set input{width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:600 18px var(--display);text-align:center;padding:0 6px}
@@ -616,6 +617,13 @@ const KG2LB=2.2046;
 const DEF_STACK=[20,30,40,50,65,80,95,110,125,140,155,170,185,200,215,230];
 const stackOf=id=>((S.stacks||{})[id])||DEF_STACK;
 function snapLb(id,lb,down){const a=stackOf(id);let b=a[0];for(const x of a){if(down?x<=lb+.01:Math.abs(x-lb)<Math.abs(b-lb))b=x;}return b;}
+/* 有些機器只標 kg：S.stacks[id+':u']='kg'，內部仍存 lbs，畫面用機器的單位、另一個單位小字並列 */
+const isKg=id=>(S.stacks||{})[id+':u']==='kg';
+const r1=x=>Math.round(x*10)/10, r5=x=>Math.round(x*2)/2;
+const shw=(id,lb)=>isKg(id)?r5(lb/KG2LB):r1(lb);
+const altW=(id,lb)=>isKg(id)?Math.round(lb)+' lbs':r1(lb/KG2LB)+' kg';
+const fmtW=(id,lb)=>{lb=+lb; return isKg(id)?`${r5(lb/KG2LB)} kg（${Math.round(lb)} lbs）`:`${r1(lb)} lbs（${r1(lb/KG2LB)} kg）`;};
+const toLb=(id,v)=>{const x=parseFloat(v); return !(x>0)?String(v||''):isKg(id)?String(Math.round(x*KG2LB*100)/100):String(x);};
 function stepLb(id,lb,n){const a=stackOf(id);let k=a.indexOf(snapLb(id,lb));k=Math.max(0,Math.min(a.length-1,k+n));return a[k];}
 function repRange(str){const m=String(str).match(/\d+/g);if(!m)return null;return [+m[0],+(m[1]||m[0])];}
 function lastLog(p,id){
@@ -846,7 +854,7 @@ const sureChip=e=>e.sure?'<span class="chip sure">館內確認有</span>':(e.kin
 function lastFor(p,id){
   for(let i=p.history.length-1;i>=0;i--){
     const it=p.history[i].items.find(x=>x.ex===id);
-    if(it){const done=it.sets.filter(s=>s.done&&(s.w||s.r));if(done.length){const b=done[done.length-1];return (b.w?b.w+' lbs':'')+(b.w&&b.r?' × ':'')+(b.r?b.r+(EX[id].kind==='core'?'':' 下'):'');}}
+    if(it){const done=it.sets.filter(s=>s.done&&(s.w||s.r));if(done.length){const b=done[done.length-1];return (b.w?fmtW(id,b.w):'')+(b.w&&b.r?' × ':'')+(b.r?b.r+(EX[id].kind==='core'?'':' 下'):'');}}
   }
   return '';
 }
@@ -962,8 +970,8 @@ function renderWorkout(){
       ${id!==it.ex?'':it.warn.map(w=>`<p class="cue warn">${esc(w)}</p>`).join('')}
       ${last?`<div class="last">上次：${esc(last)}</div>`:''}
       ${c.sug&&c.sug[i]&&c.sug[i].note?`<p class="cue sug">${esc(c.sug[i].note)}</p>`:''}
-      <div class="sets"><div class="set hd"><span></span><small>${bw?'':'lbs'}</small><small>${e.kind==='core'?'秒／下':'次數'}</small><span></span></div>${L.map((s,j)=>`<div class="set"><span class="n">${j+1}</span>
-        <input id="w-${i}-${j}" inputmode="decimal" placeholder="${bw?'徒手':'lbs'}" value="${esc(s.w)}" data-i="${i}" data-j="${j}" data-k="w" aria-label="第 ${j+1} 組重量">
+      <div class="sets"><div class="set hd"><span></span><small>${bw?'':isKg(id)?'kg':'lbs'}</small><small>${e.kind==='core'?'秒／下':'次數'}</small><span></span></div>${L.map((s,j)=>`<div class="set"><span class="n">${j+1}</span>
+        <div class="wb"><input id="w-${i}-${j}" inputmode="decimal" placeholder="${bw?'徒手':isKg(id)?'kg':'lbs'}" value="${esc(!bw&&parseFloat(s.w)>0?shw(id,+s.w):s.w)}" data-i="${i}" data-j="${j}" data-k="w" data-ex="${bw?'':id}" aria-label="第 ${j+1} 組重量">${bw?'':`<small id="a-${i}-${j}">${parseFloat(s.w)>0?altW(id,+s.w):''}</small>`}</div>
         <input id="r-${i}-${j}" inputmode="numeric" placeholder="${e.kind==='core'?'秒/下':'次數'}" value="${esc(s.r)}" data-i="${i}" data-j="${j}" data-k="r" aria-label="第 ${j+1} 組次數">
         <button class="tick" type="button" data-act="tick" data-i="${i}" data-j="${j}" aria-pressed="${!!s.done}" aria-label="完成第 ${j+1} 組">✓</button></div>`).join('')}</div>
       ${it.add?`<button class="btn block" type="button" data-act="addSet" data-i="${i}">＋ 一組</button>`:''}
@@ -1001,7 +1009,7 @@ function renderHistory(){
     x.items.forEach(it=>it.sets.forEach(s=>{if(s.done)n++}));
     const tm=String(dt.getHours()).padStart(2,'0')+':'+String(dt.getMinutes()).padStart(2,'0');
     const add=x.items.filter(it=>it.add&&it.sets.some(s=>s.done)).map(it=>EX[it.ex]?EX[it.ex].n:'').filter(Boolean);
-    const best=x.items.filter(it=>!it.add&&it.sets.some(s=>s.done&&s.w)).slice(0,3).map(it=>EX[it.ex].n+' '+Math.max(...it.sets.filter(s=>s.done&&s.w).map(s=>+s.w||0))+' lbs').join('・');
+    const best=x.items.filter(it=>!it.add&&it.sets.some(s=>s.done&&s.w)).slice(0,3).map(it=>EX[it.ex].n+' '+fmtW(it.ex,Math.max(...it.sets.filter(s=>s.done&&s.w).map(s=>+s.w||0)))).join('・');
     h+=`<div class="panel hist-item"><div class="d"><b class="num">${dt.getDate()}</b><small>${dt.getMonth()+1} 月</small></div>
       <div><h3>${esc(x.title)}</h3><p>${tm}・${n} 組・${x.dur} 分鐘${x.cardio?'・有氧完成':''}${x.feel?'・'+FEEL[x.feel]:''}</p>${best?`<p>${esc(best)}</p>`:''}${add.length?`<p>自己加：${esc(add.join('、'))}</p>`:''}${!x.feel&&now-dt.getTime()<3*864e5?`<div class="chips" style="margin-top:8px">${Object.entries(FEEL).map(([f,t])=>`<button class="chipbtn" type="button" data-act="feelH" data-i="${hi}" data-f="${f}">${t}</button>`).join('')}</div>`:''}</div></div>`;
   });
@@ -1212,20 +1220,29 @@ document.addEventListener('click',ev=>{
   }
   else if(a==='stack'){
     const id=b.dataset.ex;
-    $('#sheetBody').innerHTML=`<h2 id="sheetT">${esc(EX[id].n)}・重量格 lbs</h2>
-      <label class="field"><span>照機器上的數字</span><input class="txt" id="stkIn" inputmode="decimal" autocomplete="off" value="${stackOf(id).join(', ')}"></label>
+    const kg=isKg(id);
+    $('#sheetBody').innerHTML=`<h2 id="sheetT">${esc(EX[id].n)}・重量格</h2>
+      <div class="chips">${['lbs','kg'].map(u=>`<button class="chipbtn" type="button" data-act="stkU" data-u="${u}" aria-pressed="${(u==='kg')===kg}">${u}</button>`).join('')}</div>
+      <label class="field"><span>照機器上的數字</span><input class="txt" id="stkIn" inputmode="decimal" autocomplete="off" value="${stackOf(id).map(x=>kg?r5(x/KG2LB):r1(x)).join(', ')}"></label>
       <p class="err" id="stkErr" role="alert"></p>
       <button class="btn primary block" type="button" data-act="stkSave" data-ex="${id}">儲存</button>
-      ${(S.stacks||{})[id]?`<button class="btn block" type="button" data-act="stkReset" data-ex="${id}">恢復預設</button>`:''}`;
+      ${(S.stacks||{})[id]||kg?`<button class="btn block" type="button" data-act="stkReset" data-ex="${id}">恢復預設</button>`:''}`;
     $('#sheet').hidden=false; document.body.style.overflow='hidden';
+  }
+  else if(a==='stkU'){
+    const was=document.querySelector('[data-act="stkU"][aria-pressed="true"]').dataset.u, u=b.dataset.u; if(was===u) return;
+    document.querySelectorAll('[data-act="stkU"]').forEach(x=>x.setAttribute('aria-pressed',x===b?'true':'false'));
+    const inp=$('#stkIn'); inp.value=inp.value.split(/[^0-9.]+/).map(Number).filter(x=>x>0).map(x=>u==='kg'?r5(x/KG2LB):r1(x*KG2LB)).join(', ');
   }
   else if(a==='stkSave'||a==='stkReset'){
     const id=b.dataset.ex; S.stacks=Object.assign({},S.stacks||{});
     if(a==='stkSave'){
       const v=[...new Set(($('#stkIn').value||'').split(/[^0-9.]+/).map(Number).filter(x=>x>0))].sort((x,y)=>x-y);
       if(v.length<2){$('#stkErr').textContent='至少填兩格';return;}
-      S.stacks[id]=v;
-    } else delete S.stacks[id];
+      const kg=document.querySelector('[data-act="stkU"][aria-pressed="true"]').dataset.u==='kg';
+      S.stacks[id]=kg?v.map(x=>Math.round(x*KG2LB*100)/100):v;
+      if(kg) S.stacks[id+':u']='kg'; else delete S.stacks[id+':u'];
+    } else {delete S.stacks[id]; delete S.stacks[id+':u'];}
     if(c) c.items.forEach((_,k)=>{ if(curId(c,k)!==id) return; c.logs[k].forEach(s=>{if(!s.done){s.w='';s.r='';}}); fillSug(p,c,k); });
     closeHow(); save(); keepScroll();
   }
@@ -1242,7 +1259,9 @@ document.addEventListener('click',ev=>{
 });
 document.addEventListener('input',ev=>{
   const t=ev.target,p=P(); if(!t.dataset||!t.dataset.k||!p||!p.current)return;
-  p.current.logs[+t.dataset.i][+t.dataset.j][t.dataset.k]=t.value.trim(); save();
+  const id=t.dataset.k==='w'&&t.dataset.ex, v=id?toLb(id,t.value.trim()):t.value.trim();
+  p.current.logs[+t.dataset.i][+t.dataset.j][t.dataset.k]=v; save();
+  if(id){const a=$('#a-'+t.dataset.i+'-'+t.dataset.j); if(a) a.textContent=parseFloat(v)>0?altW(id,+v):'';}
 });
 $('#restAdd').addEventListener('click',()=>{restEnd+=30000;tickClock();});
 $('#restSkip').addEventListener('click',stopRest);
@@ -1260,7 +1279,7 @@ render();
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') Sync.run(); });
 window.addEventListener('online',()=>Sync.run());
 /* 自動更新：主畫面 App 會留舊版快取；開啟／切回來時偷看線上版本，有新版就重新載入 */
-const APP_VER='2026-11-30a';
+const APP_VER='2026-12-03a';
 function checkUpdate(){
   fetch('./?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{
     const m=t.match(/const APP_VER='([^']+)'/);
