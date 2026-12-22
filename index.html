@@ -91,6 +91,7 @@ header.top p{margin:2px 0 0;color:var(--muted);font-size:14px}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px}
 .stack{display:flex;flex-direction:column;gap:12px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.setbtns{flex-wrap:nowrap}.setbtns .btn{flex:1}
 .label{font-size:13px;color:var(--muted);font-weight:500}
 
 .chip{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap}
@@ -531,7 +532,7 @@ function tuneToday(p,d,sore,tired){
 const FEEL={easy:'輕鬆',ok:'剛好',hard:'很累'};
 /* 打字心得：找出講到哪台、說太輕／太重／會痛 */
 const ALIAS={chestpress:['胸推'],pulldown:['下拉','滑輪'],assist:['引體'],cablerow:['划船'],shoulderpress:['肩推'],lateral:['側平舉'],pecdeck:['蝴蝶','夾胸'],revfly:['反向蝴蝶','反向'],legpress:['腿推'],legcurl:['腿彎舉','勾腿'],legext:['腿伸展','踢腿'],abductor:['外展'],crunch:['捲腹'],triceps:['三頭'],bicurl:['二頭'],treadmill:['跑步'],elliptical:['滑步'],bike:['腳踏車','飛輪']};
-const NOTE_RE={pain:/痛|不舒服|受傷|卡卡|怪怪/,down:/太重|很重|好重|吃力|做不完|做不到|拉不動|推不動|撐不住|太累|好累|很累|太難/,up:/太輕|很輕|好輕|輕鬆|太簡單|很簡單|可以再重|可以加|再重一點|加重|不夠/};
+const NOTE_RE={pain:/痛|不舒服|受傷|卡卡|怪怪/,down:/太重|很重|好重|吃力|做不完|做不到|拉不動|推不動|撐不住|太累|好累|很累|太難|少一組|少做|少幾組/,up:/太輕|很輕|好輕|輕鬆|太簡單|很簡單|可以再重|可以加|再重一點|加重|不夠|多做|再多|多一組|多幾組|多幾下|加一組/};
 function noteSegs(t){return String(t||'').split(/[，。,.!！?？；;\n]+/).map(x=>x.trim()).filter(Boolean);}
 function exNames(id){const n=(EX[id]&&EX[id].n)||''; const a=(ALIAS[id]||[]).slice(); if(n) a.unshift(n.replace(/（.*）/,'').replace(/機$/,'')); return a.filter(Boolean);}
 function hits(seg,id){ // 這句有講到這台（「蝴蝶」不算「反向蝴蝶」）
@@ -1001,7 +1002,7 @@ function renderWorkout(){
         <div class="wb"><input id="w-${i}-${j}" inputmode="decimal" placeholder="${bw?'徒手':isKg(id)?'kg':'lbs'}" value="${esc(!bw&&parseFloat(s.w)>0?shw(id,+s.w):s.w)}" data-i="${i}" data-j="${j}" data-k="w" data-ex="${bw?'':id}" aria-label="第 ${j+1} 組重量">${bw?'':`<small id="a-${i}-${j}">${parseFloat(s.w)>0?altW(id,+s.w):''}</small>`}</div>
         <input id="r-${i}-${j}" inputmode="numeric" placeholder="${e.kind==='core'?'秒/下':'次數'}" value="${esc(s.r)}" data-i="${i}" data-j="${j}" data-k="r" aria-label="第 ${j+1} 組次數">
         <button class="tick" type="button" data-act="tick" data-i="${i}" data-j="${j}" aria-pressed="${!!s.done}" aria-label="完成第 ${j+1} 組">✓</button></div>`).join('')}</div>
-      ${it.add?`<button class="btn block" type="button" data-act="addSet" data-i="${i}">＋ 一組</button>`:''}
+      <div class="row setbtns"><button class="btn" type="button" data-act="addSet" data-i="${i}">＋ 一組</button>${L.length>(it.add?1:it.sets)&&!L[L.length-1].done?`<button class="btn" type="button" data-act="rmSet" data-i="${i}">－ 一組</button>`:''}</div>
     </article>`;
   });
   const cid=c.swapCardio?EX[c.cardio.ex].alt:c.cardio.ex, ce=EX[cid];
@@ -1205,13 +1206,15 @@ document.addEventListener('click',ev=>{
   else if(a==='cardio'){c.cardioDone=!c.cardioDone;save();keepScroll();}
   else if(a==='finish'){
     const items=c.items.map((it,i)=>Object.assign({ex:curId(c,i),sets:c.logs[i]},it.add?{add:1}:{})).filter(x=>x.ex);
-    p.history.push({date:new Date().toISOString(),title:c.t,dur:Math.max(1,Math.round((Date.now()-c.start)/60000)),cardio:c.cardioDone,items,lb:1});
+    let end=Date.now(); if(end-c.start>p.mins*90000) end=c.start+p.mins*60000; // 隔很久才按完成：當作練到預定時間
+    p.history.push({date:new Date(end).toISOString(),title:c.t,dur:Math.max(1,Math.round((end-c.start)/60000)),cardio:c.cardioDone,items,lb:1});
     p.next=c.idx+1; p.current=null;
     if(p.history.length-(p.cycleStart||0)>=5*p.days){p.cycleStart=p.history.length;p.cycleNo=(p.cycleNo||1)+1;} // 一輪 5 週練完，開新的一輪
     stopRest(); save(); go('history');
     $('#sheetBody').innerHTML=`<h2 id="sheetT">今天感覺？</h2><textarea class="memo" id="feelNote" rows="3" placeholder="心得"></textarea><div class="choice">${Object.entries(FEEL).map(([k,n])=>`<button class="btn block" type="button" data-act="feel" data-f="${k}">${n}</button>`).join('')}</div>`;
     $('#sheet').hidden=false; document.body.style.overflow='hidden';
   }
+  else if(a==='later'){if(c)c.askAt=Date.now()+15*60000; save(); closeHow();}
   else if(a==='feel'){const h=p.history[p.history.length-1], n=$('#feelNote'); if(h){h.feel=b.dataset.f; if(n&&n.value.trim())h.note=n.value.trim();} closeHow(); save(); keepScroll();}
   else if(a==='feelH'){const h=p.history[+b.dataset.i]; if(h)h.feel=b.dataset.f; save(); keepScroll();}
   else if(a==='soreT'){b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')==='true'?'false':'true');}
@@ -1238,6 +1241,7 @@ document.addEventListener('click',ev=>{
     c.logs.push(Array.from({length:3},()=>({w:'',r:'',done:false})));
     fillSug(p,c,c.items.length-1); closeHow(); save(); keepScroll();
   }
+  else if(a==='rmSet'){const L=c.logs[+b.dataset.i]; if(L.length>1&&!L[L.length-1].done) L.pop(); save(); keepScroll();}
   else if(a==='addSet'){const L=c.logs[+b.dataset.i], l=L[L.length-1]; L.push({w:l?l.w:'',r:l?l.r:'',done:false}); save(); keepScroll();}
   else if(a==='rmAdd'){
     const i=+b.dataset.i; c.items.splice(i,1); c.logs.splice(i,1);
@@ -1297,6 +1301,12 @@ $('#restSkip').addEventListener('click',stopRest);
 function tickClock(){
   const el=$('#elapsed'),p=P();
   if(el&&p&&p.current){const sec=(Date.now()-p.current.start)/1000;el.textContent=fmt(sec);$('#clock').classList.toggle('over',sec>p.mins*60);}
+  if(p&&p.current&&!editing&&$('#sheet').hidden&&Date.now()-p.current.start>=p.mins*60000&&!(p.current.askAt>Date.now())){
+    p.current.askAt=Date.now()+15*60000; save(); if(tab!=='workout') go('workout');
+    $('#sheetBody').innerHTML=`<h2 id="sheetT">時間到了，練完了嗎？</h2><div class="choice"><button class="btn primary block" type="button" data-act="finish">完成運動</button><button class="btn block" type="button" data-act="later">還在練</button></div>`;
+    $('#sheet').hidden=false; document.body.style.overflow='hidden';
+    if(document.visibilityState==='visible'){beep();try{navigator.vibrate&&navigator.vibrate([300,150,300]);}catch(e){}}
+  }
   if(restEnd){const left=(restEnd-Date.now())/1000;
     if(left<=0){stopRest();beep();try{navigator.vibrate&&navigator.vibrate([200,100,200]);}catch(e){}}
     else $('#restT').textContent=fmt(left);}
@@ -1307,7 +1317,7 @@ render();
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') Sync.run(); });
 window.addEventListener('online',()=>Sync.run());
 /* 自動更新：主畫面 App 會留舊版快取；開啟／切回來時偷看線上版本，有新版就重新載入 */
-const APP_VER='2026-12-03b';
+const APP_VER='2026-12-22a';
 function checkUpdate(){
   fetch('./?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{
     const m=t.match(/const APP_VER='([^']+)'/);
