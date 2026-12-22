@@ -19,6 +19,6 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
       - run: pip install -q pywebpush
-      - run: python .github/remind.py
+      - run: python -u .github/remind.py
         env:
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}

@@ -17,7 +17,7 @@ def send(n):
         return True
     except WebPushException as e:
         code = getattr(e.response, "status_code", None)
-        print(f"第 {n} 次送不出去：{code}")
+        print(f"第 {n} 次送不出去：{code} {getattr(e.response, 'text', '')[:200]}")
         return code not in (404, 410)  # 訂閱失效就不用再試
 
 for n in range(3):
