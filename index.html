@@ -1178,7 +1178,7 @@ document.addEventListener('click',ev=>{
       light:tn.light,deload:ph.deload,tired,sore,note:tn.note,
       logs:d.items.map(it=>Array.from({length:it.sets},()=>({w:'',r:'',done:false})))};
     p.current.items.forEach((_,k)=>fillSug(p,p.current,k));
-    save();go('workout');
+    save();go('workout'); Remind.set(p.current, p.current.start+p.mins*60000);
   }
   else if(a==='swap'){openSwap(p,c,+b.dataset.i);}
   else if(a==='swapTo'||a==='miss'||a==='unmissNow'){
@@ -1208,7 +1208,7 @@ document.addEventListener('click',ev=>{
     const items=c.items.map((it,i)=>Object.assign({ex:curId(c,i),sets:c.logs[i]},it.add?{add:1}:{})).filter(x=>x.ex);
     let end=Date.now(); if(end-c.start>p.mins*90000) end=c.start+p.mins*60000; // 隔很久才按完成：當作練到預定時間
     p.history.push({date:new Date(end).toISOString(),title:c.t,dur:Math.max(1,Math.round((end-c.start)/60000)),cardio:c.cardioDone,items,lb:1});
-    p.next=c.idx+1; p.current=null;
+    Remind.cancel(c); p.next=c.idx+1; p.current=null;
     if(p.history.length-(p.cycleStart||0)>=5*p.days){p.cycleStart=p.history.length;p.cycleNo=(p.cycleNo||1)+1;} // 一輪 5 週練完，開新的一輪
     stopRest(); save(); go('history');
     $('#sheetBody').innerHTML=`<h2 id="sheetT">今天感覺？</h2><textarea class="memo" id="feelNote" rows="3" placeholder="心得"></textarea><div class="choice">${Object.entries(FEEL).map(([k,n])=>`<button class="btn block" type="button" data-act="feel" data-f="${k}">${n}</button>`).join('')}</div>`;
@@ -1280,7 +1280,7 @@ document.addEventListener('click',ev=>{
 
   else if(a==='abort'){
     if(!arm(b,'abort','確定放棄？再按一次','放棄這次訓練'))return;
-    p.current=null;stopRest();save();go('plan');
+    Remind.cancel(c); p.current=null;stopRest();save();go('plan');
   }
   else if(a==='delPerson'){
     if(!arm(b,'del','紀錄會全部刪除，再按一次確認',b.textContent))return;
@@ -1316,8 +1316,35 @@ render();
 {const m=location.hash.match(/^#join=([\w-]+)$/); if(m) openJoin(m[1]); else Sync.run();}
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') Sync.run(); });
 window.addEventListener('online',()=>Sync.run());
+/* 訓練時間到提醒：開始時跟手機要通知權限、請 GitHub（xiaogang-gym 的 remind 工作流程）到點推通知；完成／放棄就取消 */
+const Remind={
+  REPO:'xd1104/xiaogang-gym', KEY:'BKK9fvMF7FM5I7DT-oLeeOv15axJvkHizwxFlrDhErUr7AJVAj2oY5w_f9m1IyY8-A5NJt4rbqQrGe_e62-gkq8',
+  ok(){return 'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window&&Sync.cfg&&Sync.cfg.tok;},
+  api(path,opt){return fetch('https://api.github.com/repos/'+this.REPO+path,Object.assign({cache:'no-store',headers:{Authorization:'Bearer '+Sync.cfg.tok,Accept:'application/vnd.github+json'}},opt||{}));},
+  async sub(){
+    const key=Uint8Array.from(atob(this.KEY.replace(/-/g,'+').replace(/_/g,'/')),ch=>ch.charCodeAt(0));
+    const reg=await navigator.serviceWorker.ready; let s=await reg.pushManager.getSubscription();
+    if(s&&s.options&&s.options.applicationServerKey&&btoa(String.fromCharCode(...new Uint8Array(s.options.applicationServerKey)))!==btoa(String.fromCharCode(...key))){await s.unsubscribe();s=null;}
+    return s||reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+  },
+  set(c,at){
+    if(!this.ok()) return;
+    const perm=Notification.permission==='default'?Notification.requestPermission():Promise.resolve(Notification.permission); // iOS：一定要在點擊當下問
+    const rid=Date.now().toString(36)+Math.random().toString(36).slice(2,6); c.rid=rid; save();
+    perm.then(pm=>{ if(pm!=='granted') return;
+      return this.sub().then(s=>{
+        return this.api('/actions/workflows/remind.yml/dispatches',{method:'POST',body:JSON.stringify({ref:'main',inputs:{rid,at:String(Math.round(at)),sub:JSON.stringify(s.toJSON())}})}); });
+    }).catch(()=>{});
+  },
+  cancel(c){
+    if(!c||!c.rid||!this.ok()) return; const name='remind-'+c.rid;
+    this.api('/actions/workflows/remind.yml/runs?per_page=30').then(r=>r.json()).then(j=>Promise.all((j.workflow_runs||[])
+      .filter(x=>x.display_title===name&&x.status!=='completed').map(x=>this.api('/actions/runs/'+x.id+'/cancel',{method:'POST'})))).catch(()=>{});
+  }
+};
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 /* 自動更新：主畫面 App 會留舊版快取；開啟／切回來時偷看線上版本，有新版就重新載入 */
-const APP_VER='2026-12-22a';
+const APP_VER='2026-12-22b';
 function checkUpdate(){
   fetch('./?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{
     const m=t.match(/const APP_VER='([^']+)'/);

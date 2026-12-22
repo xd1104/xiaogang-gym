@@ -1,0 +1,24 @@
+# 訓練時間到提醒：App 按「開始」時呼叫這裡（workflow_dispatch），等到時間就推通知到手機。
+# 按「結束訓練」或「放棄」時 App 會把這次的執行取消。推播私鑰在 Actions secret VAPID_PRIVATE_KEY。
+# ⛔ 公開 repo：訂閱內容不放 env（會印在 log），remind.py 直接讀事件檔。
+name: remind
+run-name: remind-${{ inputs.rid }}
+on:
+  workflow_dispatch:
+    inputs:
+      rid: {description: id, required: true}
+      at: {description: 到點時間 epoch ms, required: true}
+      sub: {description: 推播訂閱 JSON, required: true}
+permissions: {contents: read}
+jobs:
+  remind:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q pywebpush
+      - run: python .github/remind.py
+        env:
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
